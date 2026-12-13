@@ -1,0 +1,53 @@
+name: Monitor Verona Coincidenze
+
+on:
+  schedule:
+    # Esegue ogni 10 minuti (UTC)
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  monitor:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: python -m pip install -r verona_coincidenze/requirements.txt
+
+      - name: Run unit tests
+        run: python -m unittest discover -s verona_coincidenze/tests -v
+
+      - name: Run Verona Porta Nuova monitor
+        run: python -m verona_coincidenze.main --station S02430
+
+      - name: Commit and push updated data
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f verona_coincidenze/verona_coincidenze.db verona_coincidenze/report_coincidenze.csv
+          if git diff --staged --quiet; then
+            echo "Nessuna modifica ai dati da committare."
+          else
+            git commit -m "chore(verona): update connections data [skip ci]"
+            git pull --rebase
+            git push
+          fi
+
+      - name: Upload log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: verona-coincidenze-log
+          path: verona_coincidenze/verona_coincidenze.log
+          if-no-files-found: ignore

@@ -1,0 +1,4 @@
+﻿__pycache__/
+*.pyc
+*.pyo
+verona_coincidenze/verona_coincidenze.log
