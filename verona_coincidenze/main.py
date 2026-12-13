@@ -38,8 +38,14 @@ def run_once(
         departures = filter_and_parse_trains(raw_departures, "PARTENZA")
         all_trains = arrivals + departures
 
-        connections = calculate_connections(arrivals, departures)
-        storage.save_all(all_trains, connections)
+        storage.save_all(all_trains, [])
+
+        ref_dt = moment.astimezone(ROME_TZ) if moment else dt.datetime.now(ROME_TZ)
+        target_dates = {t.data for t in all_trains} | {ref_dt.strftime("%Y-%m-%d")}
+        db_arrivals, db_departures = storage.load_trains_by_dates(target_dates)
+
+        connections = calculate_connections(db_arrivals, db_departures)
+        storage.save_all([], connections)
         storage.export_csv()
 
         client.logger.info(

@@ -190,6 +190,42 @@ class StorageManager:
                         ],
                     )
 
+    def load_trains_by_dates(self, dates: set[str]) -> tuple[list[TrainRecord], list[TrainRecord]]:
+        """Carica dal DB tutti gli arrivi e le partenze per le date indicate."""
+        if not dates:
+            return [], []
+
+        placeholders = ", ".join("?" for _ in dates)
+        query = (
+            "SELECT data, direzione, tipo, numero_treno, categoria, origine_destinazione, "
+            "orario_programmato, ritardo_min, orario_effettivo, binario_programmato, binario_effettivo "
+            f"FROM treni WHERE data IN ({placeholders}) ORDER BY orario_programmato ASC"
+        )
+        with closing(self._connect()) as conn:
+            rows = conn.execute(query, tuple(sorted(dates))).fetchall()
+
+        arrivals: list[TrainRecord] = []
+        departures: list[TrainRecord] = []
+        for row in rows:
+            record = TrainRecord(
+                data=row[0],
+                direzione=row[1],
+                tipo=row[2],
+                numero_treno=row[3],
+                categoria=row[4],
+                origine_destinazione=row[5],
+                orario_programmato=row[6],
+                ritardo_min=row[7],
+                orario_effettivo=row[8],
+                binario_programmato=row[9],
+                binario_effettivo=row[10],
+            )
+            if record.tipo == "ARRIVO":
+                arrivals.append(record)
+            elif record.tipo == "PARTENZA":
+                departures.append(record)
+        return arrivals, departures
+
     def export_csv(self) -> Path:
         """Esporta la tabella coincidenze in un file CSV pulito in modo atomico."""
         query = (

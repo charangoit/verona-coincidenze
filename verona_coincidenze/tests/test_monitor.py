@@ -12,6 +12,7 @@ from zoneinfo import ZoneInfo
 import requests
 
 from verona_coincidenze.client import ViaggiaTrenoClient, format_viaggiatreno_timestamp
+from verona_coincidenze.main import run_once
 from verona_coincidenze.matcher import calculate_connections, parse_numeric_track
 from verona_coincidenze.parser import filter_and_parse_trains
 from verona_coincidenze.storage import StorageManager
@@ -263,6 +264,37 @@ class TestConnectionMatching(unittest.TestCase):
         self.assertIsNone(parse_numeric_track("1 OVEST"))
         self.assertIsNone(parse_numeric_track(None))
 
+    def test_track_distance_falls_back_to_scheduled_track(self) -> None:
+        raw_arrivals = [
+            {
+                "numeroTreno": 2627,
+                "categoria": "REG",
+                "origine": "MILANO CENTRALE",
+                "dataPartenzaTrenoAsDate": "2026-12-13",
+                "orarioArrivo": _epoch_ms(2026, 12, 13, 15, 15),
+                "ritardo": 0,
+                "binarioProgrammatoArrivoDescrizione": "4",
+                "binarioEffettivoArrivoDescrizione": None,
+            }
+        ]
+        raw_departures = [
+            {
+                "numeroTreno": 2725,
+                "categoria": "RV",
+                "destinazione": "VENEZIA SANTA LUCIA",
+                "dataPartenzaTrenoAsDate": "2026-12-13",
+                "orarioPartenza": _epoch_ms(2026, 12, 13, 15, 25),
+                "ritardo": 0,
+                "binarioProgrammatoPartenzaDescrizione": "9",
+                "binarioEffettivoPartenzaDescrizione": None,
+            }
+        ]
+        arrivals = filter_and_parse_trains(raw_arrivals, "ARRIVO")
+        departures = filter_and_parse_trains(raw_departures, "PARTENZA")
+        connections = calculate_connections(arrivals, departures)
+        self.assertEqual(len(connections), 1)
+        self.assertEqual(connections[0].distanza_binari, 5)
+
 
 class TestStorageUpsertAndCsv(unittest.TestCase):
     def test_upsert_idempotency_and_csv_export(self) -> None:
@@ -341,6 +373,72 @@ class TestStorageUpsertAndCsv(unittest.TestCase):
             self.assertEqual(rows[0]["direzione"], "MI->VE")
             self.assertEqual(rows[0]["persa"], "True")
             self.assertEqual(rows[0]["distanza_binari"], "2")
+
+    def test_run_once_matches_across_historical_db_records(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            db_path = Path(tmpdir) / "verona_coincidenze.db"
+            csv_path = Path(tmpdir) / "report_coincidenze.csv"
+            log_path = Path(tmpdir) / "test.log"
+            moment = dt.datetime(2026, 12, 13, 15, 45, tzinfo=ROME_TZ)
+
+            # Run 1: departure is on live board, arrival not yet in DB
+            dep_only = [
+                {
+                    "numeroTreno": 2725,
+                    "categoria": "RV",
+                    "destinazione": "VENEZIA SANTA LUCIA",
+                    "dataPartenzaTrenoAsDate": "2026-12-13",
+                    "orarioPartenza": _epoch_ms(2026, 12, 13, 15, 25),
+                    "ritardo": 0,
+                    "binarioProgrammatoPartenzaDescrizione": "8",
+                }
+            ]
+            with (
+                patch("verona_coincidenze.main.ViaggiaTrenoClient.fetch_arrivals", return_value=[]),
+                patch("verona_coincidenze.main.ViaggiaTrenoClient.fetch_departures", return_value=dep_only),
+            ):
+                trains_1, conns_1 = run_once(
+                    station_code="S02430",
+                    db_path=db_path,
+                    csv_path=csv_path,
+                    log_path=log_path,
+                    moment=moment,
+                )
+            self.assertEqual((trains_1, conns_1), (1, 0))
+
+            # Run 2: departure has disappeared from live board, late arrival now appears
+            arr_only = [
+                {
+                    "numeroTreno": 2627,
+                    "categoria": "REG",
+                    "origine": "MILANO CENTRALE",
+                    "dataPartenzaTrenoAsDate": "2026-12-13",
+                    "orarioArrivo": _epoch_ms(2026, 12, 13, 15, 15),
+                    "ritardo": 20,
+                    "binarioProgrammatoArrivoDescrizione": "4",
+                }
+            ]
+            with (
+                patch("verona_coincidenze.main.ViaggiaTrenoClient.fetch_arrivals", return_value=arr_only),
+                patch("verona_coincidenze.main.ViaggiaTrenoClient.fetch_departures", return_value=[]),
+            ):
+                trains_2, conns_2 = run_once(
+                    station_code="S02430",
+                    db_path=db_path,
+                    csv_path=csv_path,
+                    log_path=log_path,
+                    moment=moment,
+                )
+            self.assertEqual((trains_2, conns_2), (1, 1))
+
+            with open(csv_path, newline="", encoding="utf-8") as fh:
+                rows = list(csv.DictReader(fh))
+            self.assertEqual(len(rows), 1)
+            self.assertEqual(rows[0]["treno_arrivo"], "2627")
+            self.assertEqual(rows[0]["treno_partenza"], "2725")
+            self.assertEqual(rows[0]["margine_reale_min"], "-10")
+            self.assertEqual(rows[0]["persa"], "True")
+            self.assertEqual(rows[0]["distanza_binari"], "4")
 
 
 if __name__ == "__main__":

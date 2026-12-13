@@ -60,8 +60,8 @@ def calculate_connections(
         margine_reale_min = int(round((dep_eff - arr_eff).total_seconds() / 60.0))
         persa = margine_reale_min < missed_margin_min
         distanza_binari = _compute_track_distance(
-            arr.binario_effettivo,
-            matched_dep.binario_effettivo,
+            arr.binario_effettivo or arr.binario_programmato,
+            matched_dep.binario_effettivo or matched_dep.binario_programmato,
         )
 
         connections.append(
