@@ -166,6 +166,34 @@ class TestParserFiltering(unittest.TestCase):
         self.assertEqual(departures[0].direzione, "MI->VE")
         self.assertEqual(departures[1].direzione, "VE->MI")
 
+    def test_accepts_venezia_s_lucia_alias(self) -> None:
+        raw_arrivals = [
+            {
+                "numeroTreno": 3632,
+                "categoria": "REG",
+                "origine": "VENEZIA S.LUCIA",
+                "dataPartenzaTrenoAsDate": "2026-12-14",
+                "orarioArrivo": _epoch_ms(2026, 12, 14, 11, 20),
+                "ritardo": 1,
+            }
+        ]
+        raw_departures = [
+            {
+                "numeroTreno": 3513,
+                "categoria": "REG",
+                "destinazione": "VENEZIA S.LUCIA",
+                "dataPartenzaTrenoAsDate": "2026-12-14",
+                "orarioPartenza": _epoch_ms(2026, 12, 14, 11, 30),
+                "ritardo": 0,
+            }
+        ]
+        arrivals = filter_and_parse_trains(raw_arrivals, "ARRIVO")
+        departures = filter_and_parse_trains(raw_departures, "PARTENZA")
+        self.assertEqual(len(arrivals), 1)
+        self.assertEqual(arrivals[0].direzione, "VE->MI")
+        self.assertEqual(len(departures), 1)
+        self.assertEqual(departures[0].direzione, "MI->VE")
+
 
 class TestConnectionMatching(unittest.TestCase):
     def test_matches_first_departure_within_15_min_and_flags_persa(self) -> None:

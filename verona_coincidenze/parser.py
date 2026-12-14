@@ -7,8 +7,8 @@ from typing import Any, Optional
 from .config import (
     ALLOWED_CATEGORIES,
     ROME_TZ,
-    STATION_MILANO,
-    STATION_VENEZIA,
+    STATION_MILANO_ALIASES,
+    STATION_VENEZIA_ALIASES,
 )
 from .models import TrainRecord
 
@@ -29,16 +29,16 @@ def _clean_optional(value: Any) -> Optional[str]:
 def _resolve_direction(tipo: str, origine: str, destinazione: str) -> Optional[tuple[str, str]]:
     """Restituisce (direzione, origine_destinazione) se il treno appartiene alle tratte monitorate."""
     if tipo == "ARRIVO":
-        if origine == STATION_MILANO:
+        if origine in STATION_MILANO_ALIASES:
             return "MI->VE", origine
-        if origine == STATION_VENEZIA:
+        if origine in STATION_VENEZIA_ALIASES:
             return "VE->MI", origine
         return None
 
     if tipo == "PARTENZA":
-        if destinazione == STATION_VENEZIA:
+        if destinazione in STATION_VENEZIA_ALIASES:
             return "MI->VE", destinazione
-        if destinazione == STATION_MILANO:
+        if destinazione in STATION_MILANO_ALIASES:
             return "VE->MI", destinazione
         return None
 
