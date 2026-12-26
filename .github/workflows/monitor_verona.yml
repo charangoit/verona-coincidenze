@@ -1,9 +1,6 @@
 name: Monitor Verona Coincidenze
 
 on:
-  schedule:
-    # Esegue ogni 10 minuti nella fascia diurna (04:00-22:59 UTC)
-    - cron: "*/10 4-22 * * *"
   workflow_dispatch:
 
 concurrency:
@@ -20,6 +17,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          ref: main
 
       - name: Setup Python
         uses: actions/setup-python@v5
